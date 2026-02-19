@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8">
+    <title>Dream Villa VR</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <!-- A-Frame Core -->
+    <script src="https://aframe.io/releases/1.4.2/aframe.min.js"></script>
+
+    <!-- A-Frame Extras for movement/teleport/physics -->
+    <script src="https://cdn.jsdelivr.net/npm/aframe-extras@7.0.0/dist/aframe-extras.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/aframe-physics-system@4.0.1/dist/aframe-physics-system.min.js"></script>
+
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+        }
+
+        #hud {
+            position: fixed;
+            bottom: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0, 0, 0, 0.5);
+            color: #fff;
+            padding: 5px 10px;
+            border-radius: 10px;
+            font-family: sans-serif;
+            font-size: 14px;
+            z-index: 999;
+        }
+    </style>
+
+    <script>
+        // ================= Mode Control =================
+        let currentMode = 'walk'; // walk by default
+
+        // Smooth zoom (only in walk mode)
+        window.addEventListener('wheel', e => {
+            if (currentMode !== 'walk') return;
+            const player = document.querySelector('#player');
+            const pos = player.getAttribute('position');
+            pos.z += e.deltaY * 0.01;
+            player.setAttribute('position', pos);
+        });
+
+        // Orbit camera
+        AFRAME.registerComponent('orbit-mode', {
+            schema: { radius: { default: 15 }, speed: { default: 0.0005 } },
+            tick: function (time) {
+                const cam = document.querySelector('#playerCamera');
+                const angle = time * this.data.speed;
+                const x = Math.cos(angle) * this.data.radius;
+                const z = Math.sin(angle) * this.data.radius - 20;
+                cam.setAttribute('position', { x: x, y: 8, z: z });
+                cam.object3D.lookAt(new THREE.Vector3(0, 1.5, -20));
+            }
+        });
+
+        // Drone camera
+        AFRAME.registerComponent('drone-mode', {
+            init: function () {
+                const cam = document.querySelector('#playerCamera');
+                const speed = 0.3;
+                window.addEventListener('keydown', e => {
+                    if (currentMode !== 'drone') return;
+                    const pos = cam.getAttribute('position');
+                    if (e.key === 'ArrowUp') pos.z -= speed;
+                    if (e.key === 'ArrowDown') pos.z += speed;
+                    if (e.key === 'ArrowLeft') pos.x -= speed;
+                    if (e.key === 'ArrowRight') pos.x += speed;
+                    if (e.key === 'w') pos.y += speed;
+                    if (e.key === 's') pos.y -= speed;
+                    cam.setAttribute('position', pos);
+                });
+            }
+        });
+
+        // Water animation (safe for GLB groups)
+        AFRAME.registerComponent('water-anim', {
+            schema: { speed: { default: 1 } },
+            init() { this.t = 0; },
+            tick: function (time, delta) {
+                this.t += delta * 0.001 * this.data.speed;
+                const mesh = this.el.getObject3D('mesh');
+                if (!mesh) return;
+                mesh.traverse(child => {
+                    if (child.isMesh && child.material && child.material.color) {
+                        child.material.color.setHSL(0.55, 0.7, 0.5 + Math.sin(this.t) * 0.05);
+                    }
+                });
+                this.el.object3D.position.y = Math.sin(this.t * 2) * 0.05;
+            }
+        });
+
+        // ================= Mode Switching Keys =================
+        window.addEventListener('keydown', e => {
+            const cam = document.querySelector('#playerCamera');
+            if (e.key === 'p') { // Walk / first-person
+                currentMode = 'walk';
+                cam.removeAttribute('orbit-mode');
+                cam.removeAttribute('drone-mode');
+                cam.setAttribute('look-controls', 'enabled:true');
+            }
+            if (e.key === 'o') { // Orbit
+                currentMode = 'orbit';
+                cam.setAttribute('orbit-mode', '');
+                cam.removeAttribute('drone-mode');
+                cam.setAttribute('look-controls', 'enabled:false');
+            }
+            if (e.key === 'd') { // Drone
+                currentMode = 'drone';
+                cam.setAttribute('drone-mode', '');
+                cam.removeAttribute('orbit-mode');
+                cam.setAttribute('look-controls', 'enabled:false');
+            }
+        });
+    </script>
+</head>
+
+<body>
+    <div id="hud">
+        Press <b>P</b> = Walk | <b>O</b> = Orbit | <b>D</b> = Drone | Scroll = Zoom (walk mode)
+    </div>
+
+    <a-scene physics="debug: false" shadow="type: pcfsoft">
+
+        <!-- ASSETS -->
+        <a-assets>
+            <a-asset-item id="houseModel" src="models/house.glb"></a-asset-item>
+            <a-asset-item id="carModel" src="models/futurecar.glb"></a-asset-item>
+            <a-asset-item id="poolModel" src="models/swimming_pool.glb"></a-asset-item>
+            <img id="skyTexture" src="images/sky.jpg">
+            <img id="groundTexture" src="floor.jpg">
+        </a-assets>
+
+        <!-- LIGHTS -->
+        <a-entity light="type: ambient; intensity: 0.6"></a-entity>
+        <a-entity light="type: directional; intensity: 1.2; castShadow: true" position="5 15 5"></a-entity>
+
+        <!-- SKY & GROUND -->
+        <a-sky src="#skyTexture"></a-sky>
+        <a-plane rotation="-90 0 0" width="300" height="300" src="#groundTexture" repeat="60 60"
+            shadow="receive: true"></a-plane>
+
+        <!-- HOUSE -->
+        <a-entity gltf-model="#houseModel" position="0 0.05 -20" scale="0.8 0.8 0.8" rotation="0 0 0" static-body
+            shadow="cast: true; receive: true"></a-entity>
+
+        <!-- CAR -->
+        <a-entity gltf-model="#carModel" position="5.5 0.1 -17" scale="0.04 0.04 0.04" rotation="0 180 0" static-body
+            shadow="cast: true; receive: true"></a-entity>
+
+        <!-- SWIMMING POOL -->
+        <a-entity gltf-model="#poolModel" position="-10 0 -5" scale="1 1 1" water-anim static-body></a-entity>
+
+        <!-- PLAYER CAMERA -->
+        <a-entity id="player" position="0 1.6 -10" kinematic-body movement-controls="speed:5">
+            <a-camera id="playerCamera" look-controls="pointerLockEnabled: true"></a-camera>
+        </a-entity>
+
+        <!-- VR TELEPORT -->
+        <a-entity id="rig" movement-controls="constrainToNavMesh:true">
+            <a-entity camera look-controls></a-entity>
+            <a-entity laser-controls="hand: left" teleport-controls="cameraRig: #rig; teleportOrigin: #rig"></a-entity>
+        </a-entity>
+
+    </a-scene>
+</body>
+
+</html>
